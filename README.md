@@ -115,4 +115,4 @@ pnpm typecheck
 
 ## License
 
-内部项目，未指定开源许可证。
+[MIT](LICENSE) © 2026 Shaw529
