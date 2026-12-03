@@ -1,0 +1,23 @@
+{
+  "name": "llmrouter",
+  "private": true,
+  "scripts": {
+    "dev": "pnpm --filter @llmrouter/gateway dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "@prisma/client",
+      "@prisma/engines",
+      "esbuild",
+      "prisma",
+      "protobufjs"
+    ]
+  },
+  "packageManager": "pnpm@10.28.2"
+}

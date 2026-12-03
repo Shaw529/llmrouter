@@ -1,0 +1,90 @@
+services:
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: llmrouter
+    command: --default-authentication-plugin=mysql_native_password --max_allowed_packet=16M
+    ports:
+      - "3307:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-proot"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # 一次性迁移任务：只在 mysql 健康后跑一次，gateway/admin 等它成功再启动。
+  migrate:
+    build:
+      context: .
+      target: migrate
+    environment:
+      DATABASE_URL: "mysql://root:root@mysql:3306/llmrouter"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    restart: "no"
+
+  gateway:
+    build:
+      context: .
+      target: gateway
+    environment:
+      DATABASE_URL: "mysql://root:root@mysql:3306/llmrouter"
+      REDIS_URL: "redis://redis:6379"
+      PORT: "8080"
+      HOST: "0.0.0.0"
+      ALLOW_OVERDRAFT: "${ALLOW_OVERDRAFT:-false}"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      - "8080:8080"
+
+  admin:
+    build:
+      context: .
+      target: admin
+    environment:
+      DATABASE_URL: "mysql://root:root@mysql:3306/llmrouter"
+      REDIS_URL: "redis://redis:6379"
+      ADMIN_PORT: "8081"
+      HOST: "0.0.0.0"
+      JWT_SECRET: "${JWT_SECRET:-dev-insecure-jwt-secret-change-me}"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      - "8081:8081"
+
+  web:
+    build:
+      context: .
+      target: web
+    depends_on:
+      - admin
+    ports:
+      - "5173:80"
+
+volumes:
+  mysql_data:

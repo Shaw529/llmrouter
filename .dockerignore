@@ -1,0 +1,16 @@
+node_modules
+**/node_modules
+**/dist
+.runtime
+docs
+ppt
+scripts
+.git
+*.log
+.env
+.env.*
+**/.env
+**/.env.*
+Dockerfile
+docker-compose.yml
+.dockerignore

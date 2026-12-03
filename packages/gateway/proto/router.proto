@@ -1,0 +1,43 @@
+syntax = "proto3";
+package llmrouter.v1;
+
+service Inference {
+  rpc Chat(ChatRequest) returns (stream ChatResponse);
+  rpc Embeddings(EmbeddingsRequest) returns (EmbeddingsResponse);
+}
+
+message ChatMessage {
+  string role = 1;
+  string content = 2;
+}
+
+message ChatRequest {
+  string model = 1;
+  repeated ChatMessage messages = 2;
+  int32 max_tokens = 3;
+  float temperature = 4;
+  bool stream = 5;
+}
+
+message ChatResponse {
+  string id = 1;
+  string content = 2;
+  string finish_reason = 3;
+  int32 prompt_tokens = 4;
+  int32 completion_tokens = 5;
+}
+
+message EmbeddingsRequest {
+  string model = 1;
+  repeated string input = 2;
+}
+
+message EmbeddingsResponse {
+  repeated Embedding data = 1;
+  int32 prompt_tokens = 2;
+}
+
+message Embedding {
+  int32 index = 1;
+  repeated float embedding = 2;
+}

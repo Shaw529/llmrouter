@@ -1,0 +1,199 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserStatus {
+  ACTIVE
+  DISABLED
+}
+
+enum KeyStatus {
+  ACTIVE
+  REVOKED
+  EXPIRED
+}
+
+enum BackendProtocol {
+  OPENAI
+  ANTHROPIC
+  NATIVE
+  GRPC
+}
+
+enum BackendStatus {
+  ONLINE
+  OFFLINE
+  DEGRADED
+}
+
+enum TransactionType {
+  RECHARGE
+  DEDUCT
+  REFUND
+}
+
+enum UsageStatus {
+  SUCCESS
+  ERROR
+}
+
+model User {
+  id          String     @id @default(cuid())
+  name        String
+  email       String?    @unique
+  username    String?    @unique
+  passwordHash String?
+  role        String     @default("user")
+  status      UserStatus @default(ACTIVE)
+  balance     Decimal    @default(0) @db.Decimal(18, 6)
+  quotaConfig Json?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  apiKeys      ApiKey[]
+  usageLogs    UsageLog[]
+  transactions BillingTransaction[]
+
+  @@map("users")
+}
+
+model ApiKey {
+  id         String    @id @default(cuid())
+  userId     String
+  name       String
+  keyHash    String    @unique
+  keyPrefix  String
+  status     KeyStatus @default(ACTIVE)
+  expiresAt  DateTime?
+  rateLimit  Json?
+  modelScope Json?
+  lastUsedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  usageLogs UsageLog[]
+
+  @@index([userId])
+  @@map("api_keys")
+}
+
+model Model {
+  id             String   @id @default(cuid())
+  name           String   @unique
+  provider       String?
+  pricingInput   Decimal  @default(0) @db.Decimal(18, 6)
+  pricingOutput  Decimal  @default(0) @db.Decimal(18, 6)
+  pricingRequest Decimal  @default(0) @db.Decimal(18, 6)
+  contextWindow  Int      @default(4096)
+  enabled        Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  routes    Route[]
+  usageLogs UsageLog[]
+  backends  Backend[]
+
+  @@map("models")
+}
+
+model Backend {
+  id             String          @id @default(cuid())
+  modelId        String
+  name           String
+  url            String
+  protocol       BackendProtocol @default(OPENAI)
+  priority       Int             @default(0)
+  weight         Int             @default(1)
+  maxConcurrency Int             @default(10)
+  status         BackendStatus   @default(ONLINE)
+  healthCheck    Json?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  model  Model   @relation(fields: [modelId], references: [id], onDelete: Cascade)
+  routes Route[]
+  usageLogs UsageLog[]
+
+  @@index([modelId])
+  @@map("backends")
+}
+
+model Route {
+  id        String   @id @default(cuid())
+  modelId   String
+  backendId String
+  priority  Int      @default(0)
+  weight    Int      @default(1)
+  createdAt DateTime @default(now())
+
+  model   Model   @relation(fields: [modelId], references: [id], onDelete: Cascade)
+  backend Backend @relation(fields: [backendId], references: [id], onDelete: Cascade)
+
+  @@unique([modelId, backendId])
+  @@index([backendId])
+  @@map("routes")
+}
+
+model UsageLog {
+  id               String      @id @default(cuid())
+  apiKeyId         String?
+  userId           String
+  modelId          String?
+  backendId        String?
+  requestId        String      @unique
+  promptTokens     Int         @default(0)
+  completionTokens Int         @default(0)
+  totalTokens      Int         @default(0)
+  latencyMs        Int         @default(0)
+  statusCode       Int         @default(200)
+  cost             Decimal     @default(0) @db.Decimal(18, 6)
+  status           UsageStatus @default(SUCCESS)
+  createdAt        DateTime    @default(now())
+
+  apiKey  ApiKey?  @relation(fields: [apiKeyId], references: [id], onDelete: SetNull)
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  model   Model?   @relation(fields: [modelId], references: [id], onDelete: SetNull)
+  backend Backend? @relation(fields: [backendId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([apiKeyId, createdAt])
+  @@index([modelId, createdAt])
+  @@index([backendId, createdAt])
+  @@map("usage_logs")
+}
+
+model BillingTransaction {
+  id           String          @id @default(cuid())
+  userId       String
+  type         TransactionType
+  amount       Decimal         @db.Decimal(18, 6)
+  balanceAfter Decimal         @db.Decimal(18, 6)
+  refType      String?
+  refId        String?
+  note         String?
+  createdAt    DateTime        @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("billing_transactions")
+}
+
+model RateLimitEvent {
+  id        String   @id @default(cuid())
+  apiKeyId  String?
+  userId    String
+  modelId   String?
+  rule      String
+  limit     Int
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@map("rate_limit_events")
+}
